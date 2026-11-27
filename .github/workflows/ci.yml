@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - label: macOS Apple Silicon
-            runner: macos-14
+            runner: macos-15
             target: aarch64-apple-darwin
             deps: none
           - label: Linux x86_64
@@ -82,7 +82,7 @@ jobs:
   # supplementary job never selects the compiler used by the pinned gates above.
   future-stable:
     name: Future stable compatibility
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       RUSTUP_TOOLCHAIN: stable
