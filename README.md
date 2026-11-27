@@ -10,7 +10,7 @@ Built with Rust · Iced · Native desktop rendering
 
 Current release: `1.0.0`
 
-[![Rust](https://img.shields.io/badge/rust-1.99.0-orange?logo=rust)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.100.1-orange?logo=rust)](https://www.rust-lang.org/)
 [![CI](https://github.com/csd113/BitEngine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/csd113/BitEngine/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20Linux%20x64%2Farm64-blue)](#supported-platforms)
 [![Architecture](https://img.shields.io/badge/macos-Apple%20Silicon%20only-lightgrey)](#supported-platforms)
@@ -160,7 +160,7 @@ The Bitcoin utility entries above are the complete managed filename family; the 
 # Install Rust (skip if already installed)
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
-rustup toolchain install 1.99.0 --profile minimal --component clippy --component rustfmt
+rustup toolchain install 1.100.1 --profile minimal --component clippy --component rustfmt
 
 # Supported release targets
 rustup target add aarch64-apple-darwin
@@ -168,9 +168,9 @@ rustup target add x86_64-unknown-linux-gnu
 rustup target add aarch64-unknown-linux-gnu
 ```
 
-Development, quality gates, and release builds use exact Rust 1.99.0 from `rust-toolchain.toml`; `Cargo.toml` declares the same MSRV. The gate prints and verifies both compiler and Cargo versions, including environment overrides. CI additionally checks future `stable` compatibility. Advance the toolchain, MSRV, scripts, CI, release pins, and documentation together only after the complete gate passes. Existing toolchains and the global rustup default need no changes.
+Development, quality gates, and release builds use exact Rust 1.100.1 from `rust-toolchain.toml`; `Cargo.toml` declares the same MSRV. The gate prints and verifies both compiler and Cargo versions, including environment overrides. CI additionally checks future `stable` compatibility. Advance the toolchain, MSRV, scripts, CI, release pins, and documentation together only after the complete gate passes. Existing toolchains and the global rustup default need no changes.
 
-> **Requires:** Rust 1.99.0 for development validation and release packaging. macOS releases require Apple Silicon and macOS 12 Monterey or later. Linux builds need the native GUI development libraries used by `iced`/`rfd` (`libx11`, `libxkbcommon`, `libxkbcommon-x11`, Wayland/EGL, GTK 3). The X11 backend dynamically loads `libxkbcommon-x11` at runtime, so it must also be present on systems running the Linux release.
+> **Requires:** Rust 1.100.1 for development validation and release packaging. macOS releases require Apple Silicon and macOS 12 Monterey or later. Linux builds need the native GUI development libraries used by `iced`/`rfd` (`libx11`, `libxkbcommon`, `libxkbcommon-x11`, Wayland/EGL, GTK 3). The X11 backend dynamically loads `libxkbcommon-x11` at runtime, so it must also be present on systems running the Linux release.
 
 ### Development build
 

@@ -5,7 +5,7 @@ in [Cargo.toml](Cargo.toml), [clippy.toml](clippy.toml), and
 [CI](.github/workflows/ci.yml). See [lint decisions](docs/lint-policy.md) for the
 reasoning and the complete exception audit.
 
-1. Compile, lint, test, and package with exact Rust **1.99.0**. Keep edition 2021.
+1. Compile, lint, test, and package with exact Rust **1.100.1**. Keep edition 2021.
    Update the toolchain, MSRV, scripts, CI, release workflow, and documentation
    together when deliberately advancing the compiler.
 2. Pass every configured rustc and Clippy lint. New warnings are errors; do not
@@ -61,7 +61,7 @@ Run the same gate used by pinned CI and release packaging:
 ./scripts/quality-gate.sh
 ```
 
-The gate prints and verifies both rustc and Cargo 1.99.0, then runs:
+The gate prints and verifies both rustc and Cargo 1.100.1, then runs:
 
 ```bash
 cargo fmt --all --check
@@ -80,7 +80,7 @@ tests need explicit external prerequisites and remain opt-in.
 
 Linux needs the GUI development packages listed in CI. Platform jobs run
 natively with `CARGO_BUILD_TARGET` set to their release target. The additional
-future-stable job detects upcoming compiler changes; exact 1.99.0 gates remain
+future-stable job detects upcoming compiler changes; exact 1.100.1 gates remain
 mandatory. A local packaging build also verifies the exact toolchain.
 Container tests need a child-reaping init, such as `docker run --init`, so killed
 helper descendants can be reaped after their direct parent exits.

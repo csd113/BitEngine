@@ -18,7 +18,7 @@ env:
 
 jobs:
   quality:
-    name: Rust 1.99.0 quality gate (${{ matrix.label }})
+    name: Rust 1.100.1 quality gate (${{ matrix.label }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -38,7 +38,7 @@ jobs:
             target: aarch64-unknown-linux-gnu
             deps: linux
     env:
-      RUSTUP_TOOLCHAIN: "1.99.0"
+      RUSTUP_TOOLCHAIN: "1.100.1"
       CARGO_BUILD_TARGET: ${{ matrix.target }}
 
     steps:
@@ -54,8 +54,9 @@ jobs:
             libgtk-3-dev
 
       - name: Install pinned Rust
-        uses: dtolnay/rust-toolchain@1.99.0
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
+          toolchain: "1.100.1"
           components: rustfmt, clippy
           targets: ${{ matrix.target }}
 
@@ -69,7 +70,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          key: quality-1.99.0-${{ matrix.target }}
+          key: quality-1.100.1-${{ matrix.target }}
 
       - name: Format, check, strict Clippy, tests, documentation, release
         run: ./scripts/quality-gate.sh

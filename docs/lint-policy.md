@@ -8,9 +8,9 @@ This policy was audited against installed Rust/Clippy **1.99.0** on 2026-10-10.
 
 BitEngine is one first-party executable with 18 Rust source files. It is not a
 multi-crate workspace. The patched `vendor/tor-hsservice` is third-party Arti
-0.47.0 source with separate provenance and policy. Neither its source nor either
-lockfile was changed by this cleanup. There are no mutually exclusive package
-features and no separate library/doctest target.
+source with separate [provenance and policy](../vendor/tor-hsservice/PATCH.md).
+There are no mutually exclusive package features and no separate library/doctest
+target.
 
 Rust `warnings`, `future_incompatible`, and `rust_2018_idioms` are denied at
 priority -1. Individual lints use the stronger default priority 0:
@@ -24,11 +24,11 @@ priority -1. Individual lints use the stronger default priority 0:
   explicit and reject references created merely to obtain raw pointers when
   reference validity cannot be established.
 
-The repository already pinned 1.99.0 before this work; the previous compiler for
-this audit was also 1.99.0. The manifest now spells the MSRV as `1.99.0`, scripts
-reject compiler/Cargo overrides, and pinned CI validates every supported target.
-Edition 2021 and application version 1.0.0 are unchanged. The earlier compiler
-and dependency upgrades remain recorded in [the upgrade history](rust-1.99-upgrade.md).
+The scripts reject compiler and Cargo overrides, and pinned CI validates every
+supported target with the compiler declared in `rust-toolchain.toml` and
+`Cargo.toml`. Edition 2021 and application version 1.0.0 are unchanged. The
+original 1.99 audit and upgrades remain recorded in
+[the upgrade history](rust-1.99-upgrade.md).
 
 The [Rust release notes](https://doc.rust-lang.org/releases.html) and installed
 lint inventories were reviewed. `raw_borrows_via_references` is enabled without
@@ -81,7 +81,7 @@ still require the global conversion checks and local display-only invariants.
 - Fixture-only `expect`, `unwrap`, and indexing are permitted through the three
   dedicated `allow-*-in-tests` settings. Production restrictions remain denied;
   assertions, rather than recovered application errors, are the fixture contract.
-- `check-incompatible-msrv-in-tests = true` also keeps fixture APIs on 1.99.0.
+- `check-incompatible-msrv-in-tests = true` also keeps fixture APIs on the manifest's declared minimum.
 - `check-private-items = false` keeps Errors/Panics linting on exported APIs.
   A trial enabling it produced 444 missing-Errors and 291 missing-Panics reports
   across private helpers/fixtures. Boilerplate on every Result-returning test
