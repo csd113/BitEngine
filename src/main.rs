@@ -28,7 +28,7 @@ mod ui;
 
 use std::path::PathBuf;
 
-use iced::{window, Size, Task};
+use iced::{Size, Task, window};
 
 fn main() -> iced::Result {
     // ── Single-instance guard ────────────────────────────────────────────────
@@ -98,15 +98,14 @@ fn resolve_ssd_root() -> PathBuf {
     {
         // If inside <something>.app/Contents/MacOS/
         // walk up three levels to get the .app's parent directory.
-        if exe_dir.ends_with(std::path::Path::new("Contents/MacOS")) {
-            if let Some(bundle_parent) = exe_dir
+        if exe_dir.ends_with(std::path::Path::new("Contents/MacOS"))
+            && let Some(bundle_parent) = exe_dir
                 .parent() // Contents/
                 .and_then(|p| p.parent()) // <Name>.app/
                 .and_then(|p| p.parent())
-            // SSD root
-            {
-                return bundle_parent.to_path_buf();
-            }
+        // SSD root
+        {
+            return bundle_parent.to_path_buf();
         }
     }
 

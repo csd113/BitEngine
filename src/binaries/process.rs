@@ -5,8 +5,8 @@ use std::{
     path::{Path, PathBuf},
     process::{ExitStatus, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
@@ -21,8 +21,8 @@ use tokio::{
 };
 
 use super::{
-    environment::{find_in_path, BuildEnvironment},
     BuildEvent, BuildOperationId,
+    environment::{BuildEnvironment, find_in_path},
 };
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(200);
@@ -780,10 +780,12 @@ mod tests {
             .expect("the platform false executable should resolve");
         assert!(executable.is_absolute());
         assert!(executable.is_file());
-        assert!(!fs::symlink_metadata(executable)
-            .expect("resolved executable metadata")
-            .file_type()
-            .is_symlink());
+        assert!(
+            !fs::symlink_metadata(executable)
+                .expect("resolved executable metadata")
+                .file_type()
+                .is_symlink()
+        );
     }
 
     #[tokio::test]

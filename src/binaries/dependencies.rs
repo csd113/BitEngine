@@ -14,12 +14,13 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use tokio::process::Command;
 
 use super::{
-    environment::{self, find_in_path, BuildEnvironment},
-    process, BinaryKind, ReleaseVersion,
+    BinaryKind, ReleaseVersion,
+    environment::{self, BuildEnvironment, find_in_path},
+    process,
 };
 
 pub(crate) const MINIMUM_RUST: [u64; 3] = [1, 100, 1];
@@ -836,10 +837,10 @@ async fn scan_libclang(environment: &BuildEnvironment) -> DependencyItem {
 }
 
 async fn resolve_libclang(environment: &BuildEnvironment) -> Option<PathBuf> {
-    if let Some(path) = environment.get("LIBCLANG_PATH") {
-        if let Some(library) = libclang_in(Path::new(path)) {
-            return Some(library);
-        }
+    if let Some(path) = environment.get("LIBCLANG_PATH")
+        && let Some(library) = libclang_in(Path::new(path))
+    {
+        return Some(library);
     }
 
     let mut candidates = vec![
@@ -856,21 +857,18 @@ async fn resolve_libclang(environment: &BuildEnvironment) -> Option<PathBuf> {
     for version in (15..=22).rev() {
         candidates.push(PathBuf::from(format!("/usr/lib/llvm-{version}/lib")));
     }
-    if let Some(xcode_select) = find_in_path("xcode-select", environment) {
-        if let Some(developer) =
+    if let Some(xcode_select) = find_in_path("xcode-select", environment)
+        && let Some(developer) =
             process::probe(xcode_select.to_str()?, &["-p"], None, environment).await
-        {
-            candidates
-                .push(Path::new(&developer).join("Toolchains/XcodeDefault.xctoolchain/usr/lib"));
-            candidates.push(Path::new(&developer).join("usr/lib"));
-        }
+    {
+        candidates.push(Path::new(&developer).join("Toolchains/XcodeDefault.xctoolchain/usr/lib"));
+        candidates.push(Path::new(&developer).join("usr/lib"));
     }
-    if let Some(llvm_config) = find_in_path("llvm-config", environment) {
-        if let Some(libdir) =
+    if let Some(llvm_config) = find_in_path("llvm-config", environment)
+        && let Some(libdir) =
             process::probe(llvm_config.to_str()?, &["--libdir"], None, environment).await
-        {
-            candidates.push(PathBuf::from(libdir));
-        }
+    {
+        candidates.push(PathBuf::from(libdir));
     }
     candidates.into_iter().find_map(|path| libclang_in(&path))
 }
@@ -1292,22 +1290,21 @@ async fn rust_manager(item: &DependencyItem, environment: &BuildEnvironment) -> 
             RustManager::Missing
         };
     };
-    if let Some(rustup) = find_in_path("rustup", environment) {
-        if let Some(rustup_rustc) = process::probe(
+    if let Some(rustup) = find_in_path("rustup", environment)
+        && let Some(rustup_rustc) = process::probe(
             rustup.to_str().unwrap_or_default(),
             &["which", "rustc"],
             None,
             environment,
         )
         .await
-        {
-            let same = fs::canonicalize(rustc)
-                .ok()
-                .zip(fs::canonicalize(rustup_rustc).ok())
-                .is_some_and(|(actual, managed)| actual == managed);
-            if same {
-                return RustManager::Rustup;
-            }
+    {
+        let same = fs::canonicalize(rustc)
+            .ok()
+            .zip(fs::canonicalize(rustup_rustc).ok())
+            .is_some_and(|(actual, managed)| actual == managed);
+        if same {
+            return RustManager::Rustup;
         }
     }
     let text = rustc.to_string_lossy();
@@ -1587,8 +1584,10 @@ mod tests {
         assert!(minimum.is_at_least(MINIMUM_RUST));
         assert!(newer.is_at_least(MINIMUM_RUST));
         assert!(extract_numeric_version("rustc nightly").is_none());
-        assert!(parse_apt_rust_candidate("  Candidate: 1.100.1+dfsg")
-            .is_some_and(|version| version.is_at_least(MINIMUM_RUST)));
+        assert!(
+            parse_apt_rust_candidate("  Candidate: 1.100.1+dfsg")
+                .is_some_and(|version| version.is_at_least(MINIMUM_RUST))
+        );
     }
 
     #[cfg(unix)]
@@ -1665,9 +1664,11 @@ mod tests {
         .filter_map(apt_package)
         .collect::<BTreeSet<_>>();
         assert!(electrs_packages.contains("libclang-dev"));
-        assert!(!electrs_packages
-            .iter()
-            .any(|package| package.contains("rocksdb")));
+        assert!(
+            !electrs_packages
+                .iter()
+                .any(|package| package.contains("rocksdb"))
+        );
     }
 
     #[test]

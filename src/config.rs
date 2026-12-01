@@ -715,7 +715,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn atomic_config_write_replaces_symlink_without_touching_target() -> anyhow::Result<()> {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let temporary = tempfile::tempdir()?;
         let target = temporary.path().join("unrelated");
@@ -736,7 +736,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn config_directory_is_private_and_must_not_be_a_symlink() -> anyhow::Result<()> {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let temporary = tempfile::tempdir()?;
         let private = temporary.path().join("private");

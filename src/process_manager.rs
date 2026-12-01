@@ -17,14 +17,14 @@ use std::{
     path::Path,
     process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 
 use crate::{connection::ElectrsListenAddr, platform};
 
@@ -740,10 +740,10 @@ mod tests {
             .checked_add(Duration::from_secs(3))
             .context("test deadline overflowed")?;
         while Instant::now() < deadline {
-            if let Ok(lines) = queue.lock() {
-                if let Some(line) = lines.iter().find(|line| line.starts_with(prefix)) {
-                    return Ok(line.clone());
-                }
+            if let Ok(lines) = queue.lock()
+                && let Some(line) = lines.iter().find(|line| line.starts_with(prefix))
+            {
+                return Ok(line.clone());
             }
             thread::sleep(Duration::from_millis(25));
         }
@@ -777,7 +777,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn node_launch_rejects_symlinked_executables_without_running_them() -> Result<()> {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let temporary = tempfile::tempdir()?;
         let binaries = temporary.path().join("Binaries");
@@ -797,19 +797,21 @@ mod tests {
         let queue = new_queue();
 
         assert!(launch_bitcoind(&binaries, &bitcoin_data, 8332, &queue).is_err());
-        assert!(launch_electrs(
-            &binaries,
-            &bitcoin_data,
-            &electrs_data,
-            "127.0.0.1:50001",
-            ElectrsBitcoinConnection {
-                rpc_addr: "127.0.0.1:8332".parse()?,
-                p2p_addr: "127.0.0.1:8333".parse()?,
-                cookie_file: &bitcoin_data.join(".cookie"),
-            },
-            &queue
-        )
-        .is_err());
+        assert!(
+            launch_electrs(
+                &binaries,
+                &bitcoin_data,
+                &electrs_data,
+                "127.0.0.1:50001",
+                ElectrsBitcoinConnection {
+                    rpc_addr: "127.0.0.1:8332".parse()?,
+                    p2p_addr: "127.0.0.1:8333".parse()?,
+                    cookie_file: &bitcoin_data.join(".cookie"),
+                },
+                &queue
+            )
+            .is_err()
+        );
         assert!(!marker.exists());
         Ok(())
     }
@@ -866,9 +868,11 @@ mod tests {
         assert!(handle.child.is_none());
         assert!(handle.stdout_reader.is_none());
         assert!(handle.stderr_reader.is_none());
-        assert!(queue
-            .lock()
-            .is_ok_and(|lines| lines.iter().any(|line| line == "NATURAL_EXIT")));
+        assert!(
+            queue
+                .lock()
+                .is_ok_and(|lines| lines.iter().any(|line| line == "NATURAL_EXIT"))
+        );
         assert_direct_child_reaped(process_id)
     }
 
@@ -982,18 +986,24 @@ mod tests {
 
         assert!(arguments.lines().any(|argument| argument == "-chain=main"));
         for selector in ["testnet", "testnet4", "signet", "regtest"] {
-            assert!(arguments
-                .lines()
-                .any(|argument| argument == format!("-{selector}=0")));
+            assert!(
+                arguments
+                    .lines()
+                    .any(|argument| argument == format!("-{selector}=0"))
+            );
         }
         assert!(arguments.lines().any(|argument| argument == "-server=1"));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-rpcport=18441"));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-rpcport=18441")
+        );
         assert!(arguments.lines().any(|argument| argument == "-norpcbind"));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-norpcallowip"));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-norpcallowip")
+        );
         assert!(arguments.lines().any(|argument| {
             argument
                 == format!(
@@ -1002,13 +1012,17 @@ mod tests {
                 )
         }));
         assert!(arguments.lines().any(|argument| argument == "-rpcuser="));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-rpcpassword="));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-rpcpassword=")
+        );
         assert!(arguments.lines().any(|argument| argument == "-daemon=0"));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-daemonwait=0"));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-daemonwait=0")
+        );
         for p2p_option in ["-port", "-bind", "-whitebind", "-listen"] {
             assert!(!arguments.lines().any(|argument| {
                 argument == p2p_option || argument.starts_with(&format!("{p2p_option}="))
@@ -1057,20 +1071,28 @@ mod tests {
         let arguments = std::fs::read_to_string(&marker)?;
         let arguments = arguments.lines().collect::<Vec<_>>();
 
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--daemon-rpc-addr", "[::1]:18443"] }));
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--daemon-p2p-addr", "[::1]:18444"] }));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--daemon-rpc-addr", "[::1]:18443"] })
+        );
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--daemon-p2p-addr", "[::1]:18444"] })
+        );
         assert!(arguments.contains(&"--skip-default-conf-files"));
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--monitoring-addr", "127.0.0.1:4224"] }));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--monitoring-addr", "127.0.0.1:4224"] })
+        );
         let cookie_file = cookie_path.to_string_lossy().into_owned();
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--cookie-file", cookie_file.as_str()] }));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--cookie-file", cookie_file.as_str()] })
+        );
         drop(handle);
         Ok(())
     }
@@ -1111,13 +1133,17 @@ mod tests {
         let arguments = std::fs::read_to_string(&marker)?;
         let arguments = arguments.lines().collect::<Vec<_>>();
 
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| arguments == ["--electrum-rpc-addr", "192.168.50.8:50001"]));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| arguments == ["--electrum-rpc-addr", "192.168.50.8:50001"])
+        );
         assert!(!arguments.contains(&"0.0.0.0:50001"));
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| arguments == ["--monitoring-addr", "127.0.0.1:4224"]));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| arguments == ["--monitoring-addr", "127.0.0.1:4224"])
+        );
         drop(handle);
         Ok(())
     }

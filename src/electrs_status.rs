@@ -438,14 +438,14 @@ mod tests {
     use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
     use anyhow::Context as _;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
 
     use super::{
-        build_status, check_electrum_protocol, parse_protocol_response, parse_tip_height, probe,
-        ElectrsStatus, ElectrumProtocolStatus, BITCOIN_MAINNET_GENESIS_HASH,
-        ELECTRUM_PROTOCOL_TIMEOUT, FEATURES_REQUEST_ID, MAX_ELECTRUM_RESPONSE_BYTES,
-        VERSION_REQUEST_ID,
+        BITCOIN_MAINNET_GENESIS_HASH, ELECTRUM_PROTOCOL_TIMEOUT, ElectrsStatus,
+        ElectrumProtocolStatus, FEATURES_REQUEST_ID, MAX_ELECTRUM_RESPONSE_BYTES,
+        VERSION_REQUEST_ID, build_status, check_electrum_protocol, parse_protocol_response,
+        parse_tip_height, probe,
     };
     use crate::rpc::BlockchainInfo;
 
@@ -683,10 +683,12 @@ electrs_index_height{type=\"tip\"} 856201\n";
         assert!(status.running);
         assert!(!status.connected);
         assert!(!status.ready);
-        assert!(status
-            .connect_error
-            .as_deref()
-            .is_some_and(|error| error.contains("timed out")));
+        assert!(
+            status
+                .connect_error
+                .as_deref()
+                .is_some_and(|error| error.contains("timed out"))
+        );
         accept_task.await.expect("accept task join");
     }
 
@@ -738,10 +740,12 @@ electrs_index_height{type=\"tip\"} 856201\n";
 
         assert!(protocol.connected);
         assert!(!protocol.ready);
-        assert!(protocol
-            .error
-            .as_deref()
-            .is_some_and(|error| error.contains("index is not ready")));
+        assert!(
+            protocol
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("index is not ready"))
+        );
     }
 
     #[test]
@@ -760,10 +764,12 @@ electrs_index_height{type=\"tip\"} 856201\n";
 
         assert!(protocol.connected);
         assert!(!protocol.ready);
-        assert!(protocol
-            .error
-            .as_deref()
-            .is_some_and(|error| error.contains("Bitcoin mainnet")));
+        assert!(
+            protocol
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("Bitcoin mainnet"))
+        );
     }
 
     #[test]

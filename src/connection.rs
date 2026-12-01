@@ -488,9 +488,9 @@ impl LocalEndpointState {
     #[must_use]
     pub(super) fn message(&self) -> Option<String> {
         match self {
-            Self::ServiceNotRunning => Some(
-                "electrs is not running, so no local endpoint is listening.".to_owned(),
-            ),
+            Self::ServiceNotRunning => {
+                Some("electrs is not running, so no local endpoint is listening.".to_owned())
+            }
             Self::RestartRequired { configured, .. } => Some(match configured {
                 ElectrsBindPolicy::LoopbackOnly => {
                     "Restart electrs to disable local-network access.".to_owned()
@@ -895,8 +895,8 @@ mod tests {
     }
 
     #[test]
-    fn bind_policy_is_loopback_by_default_and_lan_requires_a_private_ip(
-    ) -> Result<(), EndpointError> {
+    fn bind_policy_is_loopback_by_default_and_lan_requires_a_private_ip()
+    -> Result<(), EndpointError> {
         assert_eq!(
             ElectrsListenAddr::for_policy(
                 ElectrsBindPolicy::default(),
@@ -916,37 +916,40 @@ mod tests {
             "192.168.1.42:50001".parse().expect("static socket address")
         );
         assert!(ElectrsListenAddr::for_policy(ElectrsBindPolicy::LoopbackOnly, None, 0).is_err());
-        assert!(ElectrsListenAddr::for_policy(
-            ElectrsBindPolicy::LocalNetwork,
-            None,
-            DEFAULT_ELECTRUM_PORT,
-        )
-        .is_err());
-        for public_or_wildcard in ["0.0.0.0", "169.254.1.2", "8.8.8.8", "2001:4860:4860::8888"] {
-            assert!(ElectrsListenAddr::for_policy(
+        assert!(
+            ElectrsListenAddr::for_policy(
                 ElectrsBindPolicy::LocalNetwork,
-                Some(public_or_wildcard.parse().expect("static IP")),
+                None,
                 DEFAULT_ELECTRUM_PORT,
             )
-            .is_err());
+            .is_err()
+        );
+        for public_or_wildcard in ["0.0.0.0", "169.254.1.2", "8.8.8.8", "2001:4860:4860::8888"] {
+            assert!(
+                ElectrsListenAddr::for_policy(
+                    ElectrsBindPolicy::LocalNetwork,
+                    Some(public_or_wildcard.parse().expect("static IP")),
+                    DEFAULT_ELECTRUM_PORT,
+                )
+                .is_err()
+            );
         }
         Ok(())
     }
 
     #[test]
-    fn active_lan_listener_revalidation_requires_the_same_discovered_ip(
-    ) -> Result<(), EndpointError> {
+    fn active_lan_listener_revalidation_requires_the_same_discovered_ip()
+    -> Result<(), EndpointError> {
         let listener = ElectrsListenAddr::for_policy(
             ElectrsBindPolicy::LocalNetwork,
             Some("192.168.1.42".parse().expect("static IP")),
             DEFAULT_ELECTRUM_PORT,
         )?;
 
-        assert!(validate_listener_discovery(
-            listener,
-            Ok("192.168.1.42".parse().expect("static IP"))
-        )
-        .is_ok());
+        assert!(
+            validate_listener_discovery(listener, Ok("192.168.1.42".parse().expect("static IP")))
+                .is_ok()
+        );
         assert!(matches!(
             validate_listener_discovery(listener, Ok("192.168.1.99".parse().expect("static IP"))),
             Err(EndpointError::LanAddressChanged { .. })
@@ -989,9 +992,11 @@ mod tests {
         assert_eq!(endpoint.kind(), EndpointKind::SameMachine);
         assert_eq!(endpoint.authority(), "127.0.0.1:50001");
         assert!(!state.is_lan_reachable());
-        assert!(state
-            .message()
-            .is_some_and(|message| message.contains("only on this computer")));
+        assert!(
+            state
+                .message()
+                .is_some_and(|message| message.contains("only on this computer"))
+        );
     }
 
     #[test]

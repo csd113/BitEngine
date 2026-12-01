@@ -299,9 +299,11 @@ mod tests {
             environment.get("GIT_CONFIG_COUNT").map(String::as_str),
             Some("0")
         );
-        assert!(!environment
-            .get("PATH")
-            .is_some_and(|path| path.contains("injected-build-tools")));
+        assert!(
+            !environment
+                .get("PATH")
+                .is_some_and(|path| path.contains("injected-build-tools"))
+        );
         for name in [
             "GIT_CONFIG_KEY_0",
             "GIT_CONFIG_VALUE_0",

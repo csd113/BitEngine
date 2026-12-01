@@ -14,7 +14,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use anyhow::{anyhow, bail, Context as _, Result};
+use anyhow::{Context as _, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
 const INSTALL_LOCK_NAME: &str = ".bitengine-install.lock";
@@ -650,12 +650,12 @@ fn fail_before_mutation(
     }
 
     match recover_pending_locked(destination) {
-        Ok(InstallRecovery::RolledBack) => Err(error).context(
-            "could not durably prepare installation; staged files were cleaned up",
-        ),
+        Ok(InstallRecovery::RolledBack) => Err(error)
+            .context("could not durably prepare installation; staged files were cleaned up"),
         Ok(InstallRecovery::None) => Err(with_cleanup_error(error, cleanup_unjournaled(plans))),
-        Ok(InstallRecovery::Finalized) => Err(error)
-            .context("unexpected committed journal appeared while preparing installation"),
+        Ok(InstallRecovery::Finalized) => {
+            Err(error).context("unexpected committed journal appeared while preparing installation")
+        }
         Err(recovery_error) => Err(anyhow!(
             "could not durably prepare installation: {error:#}; automatic cleanup failed and transaction state was retained: {recovery_error:#}"
         )),
@@ -1494,20 +1494,24 @@ mod tests {
             },
         ];
 
-        assert!(install_transaction_managed(
-            &artifacts,
-            &["bitcoind"],
-            &destination,
-            "duplicate-artifact"
-        )
-        .is_err());
-        assert!(install_transaction_managed(
-            &artifacts[..1],
-            &["bitcoind", "bitcoind"],
-            &destination,
-            "duplicate-managed"
-        )
-        .is_err());
+        assert!(
+            install_transaction_managed(
+                &artifacts,
+                &["bitcoind"],
+                &destination,
+                "duplicate-artifact"
+            )
+            .is_err()
+        );
+        assert!(
+            install_transaction_managed(
+                &artifacts[..1],
+                &["bitcoind", "bitcoind"],
+                &destination,
+                "duplicate-managed"
+            )
+            .is_err()
+        );
         Ok(())
     }
 
@@ -1529,32 +1533,38 @@ mod tests {
             name: "bitcoind".to_owned(),
         };
 
-        assert!(install_transaction_managed(
-            std::slice::from_ref(&artifact),
-            &["bitcoind"],
-            &destination,
-            "symlink-root"
-        )
-        .is_err());
+        assert!(
+            install_transaction_managed(
+                std::slice::from_ref(&artifact),
+                &["bitcoind"],
+                &destination,
+                "symlink-root"
+            )
+            .is_err()
+        );
         fs::remove_file(&destination)?;
         fs::create_dir(&destination)?;
         symlink(source.join("bitcoind"), destination.join("bitcoind"))?;
-        assert!(install_transaction_managed(
-            std::slice::from_ref(&artifact),
-            &["bitcoind"],
-            &destination,
-            "symlink-entry"
-        )
-        .is_err());
+        assert!(
+            install_transaction_managed(
+                std::slice::from_ref(&artifact),
+                &["bitcoind"],
+                &destination,
+                "symlink-entry"
+            )
+            .is_err()
+        );
         fs::remove_file(destination.join("bitcoind"))?;
         fs::create_dir(destination.join("bitcoind"))?;
-        assert!(install_transaction_managed(
-            std::slice::from_ref(&artifact),
-            &["bitcoind"],
-            &destination,
-            "directory-entry"
-        )
-        .is_err());
+        assert!(
+            install_transaction_managed(
+                std::slice::from_ref(&artifact),
+                &["bitcoind"],
+                &destination,
+                "directory-entry"
+            )
+            .is_err()
+        );
         Ok(())
     }
 

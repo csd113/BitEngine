@@ -1,7 +1,7 @@
 [package]
 name = "bitengine"
 version = "1.0.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.100.1"
 description = "BitEngine GUI for Bitcoin Core and Electrs"
 license = "MIT"

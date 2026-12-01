@@ -9,22 +9,21 @@ use std::{
     },
     path::{Component, Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
 
 use super::{
-    dependencies,
+    BinaryKind, BuildEvent, BuildOperationId, BuildStage, ReleaseVersion, dependencies,
     environment::{self, BuildEnvironment},
     install::{self, InstallArtifact},
-    probe_binary_version, process, BinaryKind, BuildEvent, BuildOperationId, BuildStage,
-    ReleaseVersion,
+    probe_binary_version, process,
 };
 
 const BITCOIN_BUILD_SPACE_BYTES: u64 = 12 * 1024 * 1024 * 1024;
@@ -445,10 +444,10 @@ struct ActivePermit {
 
 impl Drop for ActivePermit {
     fn drop(&mut self) {
-        if let Ok(mut slot) = self.coordinator.active.lock() {
-            if slot.as_ref().is_some_and(|active| active.id == self.id) {
-                *slot = None;
-            }
+        if let Ok(mut slot) = self.coordinator.active.lock()
+            && slot.as_ref().is_some_and(|active| active.id == self.id)
+        {
+            *slot = None;
         }
     }
 }
@@ -1526,16 +1525,16 @@ fn check_build_space(kind: BinaryKind, workspace: &Path) -> Result<()> {
         BinaryKind::BitcoinCore => BITCOIN_BUILD_SPACE_BYTES,
         BinaryKind::Electrs => ELECTRS_BUILD_SPACE_BYTES,
     };
-    if let Some(available) = install::available_space_bytes(workspace) {
-        if available < required {
-            bail!(
-                "insufficient disk space in {} ({} requires approximately {} free; {} available)",
-                workspace.display(),
-                kind.label(),
-                install::format_bytes(required),
-                install::format_bytes(available)
-            );
-        }
+    if let Some(available) = install::available_space_bytes(workspace)
+        && available < required
+    {
+        bail!(
+            "insufficient disk space in {} ({} requires approximately {} free; {} available)",
+            workspace.display(),
+            kind.label(),
+            install::format_bytes(required),
+            install::format_bytes(available)
+        );
     }
     Ok(())
 }
@@ -2134,10 +2133,12 @@ mod tests {
         let service = BuildService::new(path.clone());
         let recovered = service.recovered().context("recovered build")?;
         assert_eq!(recovered.status, PersistedBuildStatus::Interrupted);
-        assert!(recovered
-            .error
-            .as_deref()
-            .is_some_and(|error| error.contains("left unchanged")));
+        assert!(
+            recovered
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("left unchanged"))
+        );
         let stored: PersistedBuild = serde_json::from_slice(&fs::read(path)?)?;
         assert_eq!(stored.status, PersistedBuildStatus::Interrupted);
         Ok(())
@@ -2195,10 +2196,12 @@ mod tests {
         record_log_failure(&mut success, "fixture fsync failure");
         let summary = success.expect("committed installation must remain successful");
         assert_eq!(summary.installed, ["electrs"]);
-        assert!(summary
-            .warning
-            .as_deref()
-            .is_some_and(|warning| warning.contains("fixture fsync failure")));
+        assert!(
+            summary
+                .warning
+                .as_deref()
+                .is_some_and(|warning| warning.contains("fixture fsync failure"))
+        );
 
         let mut failure = Err(BuildFailure {
             message: "Build cancelled".to_owned(),

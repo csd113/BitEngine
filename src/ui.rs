@@ -25,8 +25,8 @@ use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -36,9 +36,8 @@ use std::{
 mod ui_render;
 
 use iced::{
-    keyboard, time,
+    Element, Subscription, Task, keyboard, time,
     widget::{self, scrollable},
-    Element, Subscription, Task,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -48,18 +47,18 @@ use crate::{
         BuildRequest, BuildService, BuildStage, BuildSummary, DependencyInstallOutcome,
         DependencyReport, InstalledVersions, PersistedBuild, PersistedBuildStatus, ReleaseVersion,
     },
-    bitcoin_config::{resolve_managed_endpoints, ManagedBitcoinEndpoints},
+    bitcoin_config::{ManagedBitcoinEndpoints, resolve_managed_endpoints},
     bitcoin_status,
     config::{BuildPerformance, BuildSettings, Config, ThemePreference},
     connection::{
-        self, BitcoinReadiness, ConnectionReadiness, ElectrsBindPolicy, ElectrsListenAddr,
-        ElectrsReadiness, ElectrumEndpoint, LocalEndpointState, DEFAULT_ELECTRUM_PORT,
+        self, BitcoinReadiness, ConnectionReadiness, DEFAULT_ELECTRUM_PORT, ElectrsBindPolicy,
+        ElectrsListenAddr, ElectrsReadiness, ElectrumEndpoint, LocalEndpointState,
     },
     electrs_status::{self, ElectrsStatus},
     platform::{self, Platform},
-    process_manager::{self, new_queue, ElectrsBitcoinConnection, OutputQueue, ProcessHandle},
+    process_manager::{self, ElectrsBitcoinConnection, OutputQueue, ProcessHandle, new_queue},
     rpc::{self, BlockchainInfo, NetworkInfo, RpcAuth},
-    tor::{ElectrsTorTarget, TorManager, TorManagerConfig, TorStatus, ELECTRUM_ONION_PORT},
+    tor::{ELECTRUM_ONION_PORT, ElectrsTorTarget, TorManager, TorManagerConfig, TorStatus},
 };
 
 const BUILD_EVENT_QUEUE_CAPACITY: usize = 256;
@@ -2055,12 +2054,12 @@ impl App {
     }
 
     fn local_endpoint_state(&self) -> LocalEndpointState {
-        if self.active_electrs_listener.is_some() {
-            if let Some(reason) = self.electrs_listener_invalidation.as_ref() {
-                return LocalEndpointState::AddressUnavailable {
-                    reason: reason.clone(),
-                };
-            }
+        if self.active_electrs_listener.is_some()
+            && let Some(reason) = self.electrs_listener_invalidation.as_ref()
+        {
+            return LocalEndpointState::AddressUnavailable {
+                reason: reason.clone(),
+            };
         }
         LocalEndpointState::resolve(
             ElectrsBindPolicy::from(self.config.local_network_access),
@@ -2994,25 +2993,23 @@ impl App {
 
     fn apply_available_versions(&mut self, versions: AvailableVersions) {
         self.binary_page.available_load = InventoryLoad::Idle;
-        if let Ok(releases) = &versions.bitcoin {
-            if !self
+        if let Ok(releases) = &versions.bitcoin
+            && !self
                 .binary_page
                 .selected_bitcoin
                 .as_ref()
                 .is_some_and(|selected| releases.contains(selected))
-            {
-                self.binary_page.selected_bitcoin = releases.first().cloned();
-            }
+        {
+            self.binary_page.selected_bitcoin = releases.first().cloned();
         }
-        if let Ok(releases) = &versions.electrs {
-            if !self
+        if let Ok(releases) = &versions.electrs
+            && !self
                 .binary_page
                 .selected_electrs
                 .as_ref()
                 .is_some_and(|selected| releases.contains(selected))
-            {
-                self.binary_page.selected_electrs = releases.first().cloned();
-            }
+        {
+            self.binary_page.selected_electrs = releases.first().cloned();
         }
         self.binary_page.available_versions = Some(versions);
     }
@@ -3363,20 +3360,19 @@ impl App {
                 &self.electrs_queue,
                 &format!("Electrs synced to Bitcoin Core at height {height}."),
             );
-        } else if previous.synced != next_status.synced {
-            if let (Some(index_height), Some(blocks)) =
+        } else if previous.synced != next_status.synced
+            && let (Some(index_height), Some(blocks)) =
                 (next_status.electrs_height, next_status.bitcoin_blocks)
-            {
-                let headers = next_status
-                    .bitcoin_headers
-                    .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
-                push_msg(
-                    &self.electrs_queue,
-                    &format!(
-                        "Electrs not yet synced: indexed={index_height}, blocks={blocks}, headers={headers}."
-                    ),
-                );
-            }
+        {
+            let headers = next_status
+                .bitcoin_headers
+                .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
+            push_msg(
+                &self.electrs_queue,
+                &format!(
+                    "Electrs not yet synced: indexed={index_height}, blocks={blocks}, headers={headers}."
+                ),
+            );
         }
 
         self.electrs_status = next_status;
@@ -4320,8 +4316,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn readiness_loss_preempts_pending_true_and_ignores_its_stale_completion(
-    ) -> anyhow::Result<()> {
+    async fn readiness_loss_preempts_pending_true_and_ignores_its_stale_completion()
+    -> anyhow::Result<()> {
         let temporary = tempfile::tempdir()?;
         let mut app = test_app(temporary.path());
         let target = app.tor_electrs_target().map_err(anyhow::Error::msg)?;
@@ -4358,8 +4354,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn failed_true_sync_still_schedules_false_and_clears_connection_artifacts(
-    ) -> anyhow::Result<()> {
+    async fn failed_true_sync_still_schedules_false_and_clears_connection_artifacts()
+    -> anyhow::Result<()> {
         const ONION_HOST: &str = "25njqamcweflpvkl73j4szahhihoc4xt3ktcgjnpaingr5yhkenl5sid.onion";
 
         let temporary = tempfile::tempdir()?;
@@ -4492,8 +4488,8 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn current_lan_listener_invalidation_stops_only_electrs_and_retains_reason(
-    ) -> anyhow::Result<()> {
+    fn current_lan_listener_invalidation_stops_only_electrs_and_retains_reason()
+    -> anyhow::Result<()> {
         let temporary = tempfile::tempdir()?;
         let bitcoin_pid_log = temporary.path().join("bitcoin-pids");
         let electrs_pid_log = temporary.path().join("electrs-pids");
@@ -5662,9 +5658,11 @@ mod tests {
         });
         app.apply_available_versions(AvailableVersions {
             bitcoin: Ok(vec![latest.clone(), older]),
-            electrs: Ok(vec!["v0.10.10"
-                .parse::<ReleaseVersion>()
-                .map_err(anyhow::Error::msg)?]),
+            electrs: Ok(vec![
+                "v0.10.10"
+                    .parse::<ReleaseVersion>()
+                    .map_err(anyhow::Error::msg)?,
+            ]),
         });
         assert_eq!(app.binary_page.selected_bitcoin, Some(latest));
         assert!(app.binary_page.selected_electrs.is_some());
@@ -5688,11 +5686,12 @@ mod tests {
             Some(BuildStage::CheckingRequirements)
         );
         drop(app.start_build(BinaryKind::Electrs));
-        assert!(app
-            .binary_page
-            .error
-            .as_deref()
-            .is_some_and(|message| message.contains("already active")));
+        assert!(
+            app.binary_page
+                .error
+                .as_deref()
+                .is_some_and(|message| message.contains("already active"))
+        );
         Ok(())
     }
 
@@ -5716,10 +5715,11 @@ mod tests {
         assert_eq!(app.bitcoin_data_path_edit, initial_bitcoin);
         assert_eq!(app.electrs_data_path_edit, initial_electrs);
         assert_eq!(app.pending_path_save, None);
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("build or path save is active")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("build or path save is active"))
+        );
 
         let initial_config_binaries = app.config.binaries_path.clone();
         app.pending_path_save = Some(7);
@@ -5744,25 +5744,28 @@ mod tests {
         activate_build(&mut app, BuildOperationId(9), BinaryKind::BitcoinCore);
 
         drop(app.launch_bitcoin());
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("update to finish")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("update to finish"))
+        );
         app.overlay_message = None;
         drop(app.launch_electrs());
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("update to finish")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("update to finish"))
+        );
 
         app.binary_page.inventory_request = None;
         drop(app.refresh_binary_info());
         assert_eq!(app.binary_page.inventory_request, None);
-        assert!(app
-            .binary_page
-            .error
-            .as_deref()
-            .is_some_and(|message| message.contains("inventory is locked")));
+        assert!(
+            app.binary_page
+                .error
+                .as_deref()
+                .is_some_and(|message| message.contains("inventory is locked"))
+        );
         Ok(())
     }
 
@@ -5790,10 +5793,11 @@ mod tests {
         drop(app.apply_paths_saved(request_id, Err("disk full".to_owned())));
         assert_eq!(app.config.binaries_path, initial_binaries);
         assert_eq!(app.pending_path_save, None);
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("disk full")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("disk full"))
+        );
 
         app.pending_path_save = Some(17);
         drop(app.apply_paths_saved(17, Ok(candidate.clone())));
@@ -5911,11 +5915,12 @@ mod tests {
         drop(app.start_build(BinaryKind::BitcoinCore));
 
         assert_eq!(app.binary_page.active_operation, None);
-        assert!(app
-            .binary_page
-            .error
-            .as_deref()
-            .is_some_and(|message| message.contains("pending path save")));
+        assert!(
+            app.binary_page
+                .error
+                .as_deref()
+                .is_some_and(|message| message.contains("pending path save"))
+        );
         Ok(())
     }
 
@@ -5929,10 +5934,11 @@ mod tests {
 
         assert!(app.bitcoin_handle.is_none());
         assert!(!app.bitcoin_running);
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("pending path save")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("pending path save"))
+        );
         Ok(())
     }
 
@@ -6144,11 +6150,12 @@ mod tests {
         ));
         assert_eq!(app.binary_page.active_operation, None);
         assert_eq!(app.binary_page.active_kind, None);
-        assert!(app
-            .binary_page
-            .error
-            .as_deref()
-            .is_some_and(|message| message.contains("not changed")));
+        assert!(
+            app.binary_page
+                .error
+                .as_deref()
+                .is_some_and(|message| message.contains("not changed"))
+        );
         Ok(())
     }
 
@@ -6257,8 +6264,8 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn spawned_bitcoin_process_cannot_launch_electrs_before_services_are_ready(
-    ) -> anyhow::Result<()> {
+    fn spawned_bitcoin_process_cannot_launch_electrs_before_services_are_ready()
+    -> anyhow::Result<()> {
         let temporary = tempfile::tempdir()?;
         let bitcoin_pid_log = temporary.path().join("bitcoin-pids");
         let electrs_pid_log = temporary.path().join("electrs-pids");
@@ -6325,10 +6332,11 @@ mod tests {
 
         assert!(app.electrs_handle.is_none());
         assert!(!electrs_pid_log.exists());
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("prune=0")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("prune=0"))
+        );
         Ok(())
     }
 
@@ -6359,10 +6367,11 @@ mod tests {
         let _ = app.apply_bitcoin_probe(healthy_bitcoin_probe(blockchain_info(
             100, 100, false, true,
         )));
-        assert!(app
-            .bitcoin_compatibility_error
-            .as_deref()
-            .is_some_and(|error| error.contains("prune=0")));
+        assert!(
+            app.bitcoin_compatibility_error
+                .as_deref()
+                .is_some_and(|error| error.contains("prune=0"))
+        );
 
         let mut inactive = healthy_bitcoin_probe(blockchain_info(100, 100, false, false));
         inactive.network_info = Ok(NetworkInfo {
@@ -6370,10 +6379,11 @@ mod tests {
             network_active: false,
         });
         let _ = app.apply_bitcoin_probe(inactive);
-        assert!(app
-            .bitcoin_compatibility_error
-            .as_deref()
-            .is_some_and(|error| error.contains("setnetworkactive true")));
+        assert!(
+            app.bitcoin_compatibility_error
+                .as_deref()
+                .is_some_and(|error| error.contains("setnetworkactive true"))
+        );
         Ok(())
     }
 
@@ -6389,10 +6399,11 @@ mod tests {
 
         let _ = app.apply_bitcoin_probe(startup);
         assert!(!app.bitcoin_p2p_reachable);
-        assert!(app
-            .bitcoin_p2p_error
-            .as_deref()
-            .is_some_and(|error| error.contains("TCP connection refused")));
+        assert!(
+            app.bitcoin_p2p_error
+                .as_deref()
+                .is_some_and(|error| error.contains("TCP connection refused"))
+        );
 
         let _ = app.apply_bitcoin_probe(healthy_bitcoin_probe(blockchain_info(
             100, 100, false, false,
@@ -6410,8 +6421,8 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn dependency_failure_is_reported_and_a_current_generation_recovery_clears_it(
-    ) -> anyhow::Result<()> {
+    fn dependency_failure_is_reported_and_a_current_generation_recovery_clears_it()
+    -> anyhow::Result<()> {
         let temporary = tempfile::tempdir()?;
         let bitcoin_pid_log = temporary.path().join("bitcoin-pids");
         let electrs_pid_log = temporary.path().join("electrs-pids");
@@ -6439,11 +6450,12 @@ mod tests {
         assert!(!app.bitcoin_ready());
         assert!(!app.electrs_status.connected);
         assert!(!app.electrs_status.ready);
-        assert!(app
-            .electrs_status
-            .bitcoin_error
-            .as_deref()
-            .is_some_and(|error| error.contains("blocked by Bitcoin RPC readiness")));
+        assert!(
+            app.electrs_status
+                .bitcoin_error
+                .as_deref()
+                .is_some_and(|error| error.contains("blocked by Bitcoin RPC readiness"))
+        );
         assert!(app.electrs_status.connect_error.is_none());
         assert!(app.electrs_queue.lock().is_ok_and(|lines| {
             lines
@@ -6475,8 +6487,8 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn bitcoin_exit_invalidates_electrs_and_blocks_a_mixed_generation_relaunch(
-    ) -> anyhow::Result<()> {
+    fn bitcoin_exit_invalidates_electrs_and_blocks_a_mixed_generation_relaunch()
+    -> anyhow::Result<()> {
         let temporary = tempfile::tempdir()?;
         let bitcoin_pid_log = temporary.path().join("bitcoin-pids");
         let electrs_pid_log = temporary.path().join("electrs-pids");
@@ -6507,11 +6519,12 @@ mod tests {
         assert!(app.electrs_handle.is_some());
         assert!(!app.electrs_status.connected);
         assert!(!app.electrs_status.ready);
-        assert!(app
-            .electrs_status
-            .bitcoin_error
-            .as_deref()
-            .is_some_and(|error| error.contains("stop Electrs")));
+        assert!(
+            app.electrs_status
+                .bitcoin_error
+                .as_deref()
+                .is_some_and(|error| error.contains("stop Electrs"))
+        );
 
         drop(app.apply_status_poll(StatusPollResult {
             identity: stale_identity,
@@ -6592,10 +6605,11 @@ mod tests {
 
         assert_eq!(wait_for_pids(&electrs_pid_log, 1)?.len(), 1);
         assert_eq!(pids.len(), 1);
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("already running")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("already running"))
+        );
         Ok(())
     }
 
@@ -6714,10 +6728,11 @@ mod tests {
 
         assert!(!app.paths_are_editable());
         drop(app.save_paths());
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("node is running")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("node is running"))
+        );
 
         app.pending_path_save = Some(31);
         drop(app.apply_paths_saved(31, Ok(alternate_config(temporary.path()))));
@@ -6768,13 +6783,14 @@ mod tests {
         );
         drop(app.launch_electrs());
         let _ = wait_for_pids(&electrs_pid_log, 1)?;
-        assert!(app
-            .electrs_queue
-            .lock()
-            .is_ok_and(|lines| lines.iter().any(|line| {
-                line.contains("--daemon-rpc-addr 127.0.0.1:18443")
-                    && line.contains("--daemon-p2p-addr 127.0.0.1:18444")
-            })));
+        assert!(
+            app.electrs_queue
+                .lock()
+                .is_ok_and(|lines| lines.iter().any(|line| {
+                    line.contains("--daemon-rpc-addr 127.0.0.1:18443")
+                        && line.contains("--daemon-p2p-addr 127.0.0.1:18444")
+                }))
+        );
         Ok(())
     }
 
@@ -6796,8 +6812,8 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn dropping_app_force_terminates_two_unresponsive_nodes_within_a_tight_bound(
-    ) -> anyhow::Result<()> {
+    fn dropping_app_force_terminates_two_unresponsive_nodes_within_a_tight_bound()
+    -> anyhow::Result<()> {
         let temporary = tempfile::tempdir()?;
         let bitcoin_pid_log = temporary.path().join("bitcoin-pids");
         let electrs_pid_log = temporary.path().join("electrs-pids");
@@ -6868,10 +6884,11 @@ mod tests {
         )?);
 
         drop(app.launch_bitcoin());
-        assert!(app
-            .overlay_message
-            .as_deref()
-            .is_some_and(|message| message.contains("still shutting down")));
+        assert!(
+            app.overlay_message
+                .as_deref()
+                .is_some_and(|message| message.contains("still shutting down"))
+        );
 
         drop(app);
 

@@ -19,7 +19,7 @@ use std::{
 use arti_client::config::TorClientConfigBuilder;
 use arti_client::{BootstrapBehavior, DormantMode, TorClient, TorClientConfig};
 use fs_mistrust::Mistrust;
-use futures::{stream::FuturesUnordered, Stream, StreamExt as _};
+use futures::{Stream, StreamExt as _, stream::FuturesUnordered};
 use safelog::DisplayRedacted as _;
 use thiserror::Error;
 use tokio::{
@@ -29,9 +29,9 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use tor_cell::relaycell::msg::{Connected, End, EndReason};
 use tor_hsservice::{
+    HsId, HsNickname, RendRequest, RunningOnionService, StreamRequest,
     config::OnionServiceConfigBuilder,
     status::{OnionServiceStatusStream, State as OnionServiceState},
-    HsId, HsNickname, RendRequest, RunningOnionService, StreamRequest,
 };
 use tor_proto::stream::IncomingStreamRequest;
 use tor_rtcompat::{NetStreamProvider as _, PreferredRuntime};
@@ -1246,8 +1246,8 @@ async fn run_arti_attempt(
                 break;
             }
             bootstrap_status = bootstrap_events.next() => {
-                if let Some(bootstrap_status) = bootstrap_status {
-                    if !emit(
+                if let Some(bootstrap_status) = bootstrap_status
+                    && !emit(
                         &events,
                         &cancelled,
                         AttemptEvent::Bootstrapping {
@@ -1257,7 +1257,6 @@ async fn run_arti_attempt(
                     ).await {
                         return Ok(());
                     }
-                }
             }
         }
     }
@@ -1968,8 +1967,8 @@ mod tests {
         os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _},
         os::unix::net::UnixListener,
         sync::{
-            atomic::{AtomicBool, AtomicUsize, Ordering},
             Mutex as StdMutex,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
         },
     };
 
@@ -2727,7 +2726,7 @@ mod tests {
 
     #[test]
     fn storage_lock_repair_rejects_link_redirection() -> Result<()> {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         for lock_index in 0..3 {
             for hard_link in [false, true] {

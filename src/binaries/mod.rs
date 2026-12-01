@@ -27,8 +27,8 @@ use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 pub(super) use dependencies::{
-    install_required as install_build_dependencies, scan_all as scan_build_dependencies,
     DependencyInstallOutcome, DependencyReport, DependencyState,
+    install_required as install_build_dependencies, scan_all as scan_build_dependencies,
 };
 pub(super) use service::{
     BuildFailure, BuildRequest, BuildService, BuildSummary, PersistedBuild, PersistedBuildStatus,
@@ -126,12 +126,12 @@ impl<'de> Deserialize<'de> for ReleaseVersion {
                 PersistedReleaseVersionRepresentation::Tag(tag) => (tag, None),
             };
         let parsed = tag.parse::<Self>().map_err(serde::de::Error::custom)?;
-        if let Some(parts) = persisted_parts {
-            if parts != parsed.parts {
-                return Err(serde::de::Error::custom(format!(
-                    "release version parts do not match tag {tag:?}"
-                )));
-            }
+        if let Some(parts) = persisted_parts
+            && parts != parsed.parts
+        {
+            return Err(serde::de::Error::custom(format!(
+                "release version parts do not match tag {tag:?}"
+            )));
         }
         Ok(parsed)
     }
@@ -563,16 +563,20 @@ mod tests {
         assert_eq!(electrs.display(), "0.10.10");
         assert!(parse_version_output(BinaryKind::Electrs, "wrapper v99.0\n").is_err());
         assert!(parse_version_output(BinaryKind::Electrs, "electrs 0.11.1-malformed\n").is_err());
-        assert!(parse_version_output(
-            BinaryKind::BitcoinCore,
-            "Bitcoin Core RPC client version v31.1\n"
-        )
-        .is_ok());
-        assert!(parse_version_output(
-            BinaryKind::BitcoinCore,
-            "electrs 30.0.0\nBitcoin Core version v30.0.0\n"
-        )
-        .is_err());
+        assert!(
+            parse_version_output(
+                BinaryKind::BitcoinCore,
+                "Bitcoin Core RPC client version v31.1\n"
+            )
+            .is_ok()
+        );
+        assert!(
+            parse_version_output(
+                BinaryKind::BitcoinCore,
+                "electrs 30.0.0\nBitcoin Core version v30.0.0\n"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -660,8 +664,10 @@ mod tests {
             BuildStage::Installing,
             BuildStage::Complete,
         ];
-        assert!(stages
-            .windows(2)
-            .all(|pair| pair[0].progress() < pair[1].progress()));
+        assert!(
+            stages
+                .windows(2)
+                .all(|pair| pair[0].progress() < pair[1].progress())
+        );
     }
 }

@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -506,10 +506,12 @@ mod tests {
                     rpc_warmup_message(&result.expect_err("warmup must remain an error")),
                     Some("Loading block index")
                 ),
-                Outcome::Authentication => assert!(result
-                    .expect_err("authentication must remain an error")
-                    .downcast_ref::<RpcAuthenticationError>()
-                    .is_some()),
+                Outcome::Authentication => assert!(
+                    result
+                        .expect_err("authentication must remain an error")
+                        .downcast_ref::<RpcAuthenticationError>()
+                        .is_some()
+                ),
             }
             server.await??;
         }
@@ -533,15 +535,19 @@ mod tests {
         });
         let result = call(&auth, "getblockchaininfo", json!([])).await;
         server.abort();
-        assert!(server
-            .await
-            .expect_err("fixture server was aborted")
-            .is_cancelled());
+        assert!(
+            server
+                .await
+                .expect_err("fixture server was aborted")
+                .is_cancelled()
+        );
         let error = result.expect_err("an unresponsive RPC peer must time out");
         assert!(is_transient_startup_error(&error));
-        assert!(error
-            .downcast_ref::<RpcTransportError>()
-            .is_some_and(|error| error.source.is_timeout()));
+        assert!(
+            error
+                .downcast_ref::<RpcTransportError>()
+                .is_some_and(|error| error.source.is_timeout())
+        );
         let diagnostic = format!("{error:#}");
         assert!(!diagnostic.contains(&auth.user));
         assert!(!diagnostic.contains(&auth.password));
@@ -620,7 +626,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn bitcoin_conf_creation_is_private_and_rejects_symlinks() -> Result<()> {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let temporary = tempfile::tempdir()?;
         let data = temporary.path().join("BitcoinChain");

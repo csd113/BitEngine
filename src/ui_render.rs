@@ -1,17 +1,16 @@
 use iced::advanced::{
-    layout, mouse,
+    Layout, Widget, layout, mouse,
     renderer::{self, Renderer as _},
     widget::Tree,
-    Layout, Widget,
 };
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::{
+    Alignment, Color, Element, Length, Padding, Point, Rectangle, Size,
     font::Font,
     widget::{
-        button, column, container, mouse_area, pick_list, progress_bar, responsive, row,
-        scrollable, text, text_input, toggler, Id, Space,
+        Id, Space, button, column, container, mouse_area, pick_list, progress_bar, responsive, row,
+        scrollable, text, text_input, toggler,
     },
-    Alignment, Color, Element, Length, Padding, Point, Rectangle, Size,
 };
 
 use crate::{
@@ -25,7 +24,7 @@ use crate::{
 
 use super::{
     App, ConnectionMode, ConnectionQr, DependencyLoad, InstallationRecoveryState, Message,
-    OutputPane, Page, PENDING_PATH_SAVE_SETTINGS_MESSAGE,
+    OutputPane, PENDING_PATH_SAVE_SETTINGS_MESSAGE, Page,
 };
 
 #[derive(Clone, Copy)]
@@ -1214,20 +1213,22 @@ fn build_dependencies_card(app: &App) -> Element<'_, Message> {
     } else {
         "Check Dependencies"
     };
-    let mut content: Vec<Element<'_, Message>> = vec![row![
-        column![
-            text("Build Dependencies").size(12).font(Font {
-                weight: iced::font::Weight::Bold,
-                ..Font::default()
-            }),
-            text(status).size(10).style(semantic_text_style(color)),
+    let mut content: Vec<Element<'_, Message>> = vec![
+        row![
+            column![
+                text("Build Dependencies").size(12).font(Font {
+                    weight: iced::font::Weight::Bold,
+                    ..Font::default()
+                }),
+                text(status).size(10).style(semantic_text_style(color)),
+            ]
+            .spacing(3)
+            .width(Length::Fill),
+            styled_button(action_label, ButtonStyle::Secondary).on_press_maybe(action),
         ]
-        .spacing(3)
-        .width(Length::Fill),
-        styled_button(action_label, ButtonStyle::Secondary).on_press_maybe(action),
-    ]
-    .align_y(Alignment::Center)
-    .into()];
+        .align_y(Alignment::Center)
+        .into(),
+    ];
     if let Some(message) = app.binary_page.dependency_message.as_deref() {
         content.push(build_notice(
             message,
@@ -1264,28 +1265,30 @@ fn dependency_report_details(
     report: &DependencyReport,
     expanded: bool,
 ) -> Vec<Element<'_, Message>> {
-    let mut content = vec![row![
-        column![
-            text(format!("PLATFORM: {}", report.platform.label()))
-                .size(8)
-                .style(tertiary_text_style),
-            text(&report.guidance)
-                .size(9)
-                .style(tertiary_text_style)
-                .width(Length::Fill)
-                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+    let mut content = vec![
+        row![
+            column![
+                text(format!("PLATFORM: {}", report.platform.label()))
+                    .size(8)
+                    .style(tertiary_text_style),
+                text(&report.guidance)
+                    .size(9)
+                    .style(tertiary_text_style)
+                    .width(Length::Fill)
+                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+            ]
+            .spacing(2)
+            .width(Length::Fill),
+            styled_button(
+                if expanded { "Hide Details" } else { "Details" },
+                ButtonStyle::Secondary,
+            )
+            .on_press(Message::ToggleDependencyDetails),
         ]
-        .spacing(2)
-        .width(Length::Fill),
-        styled_button(
-            if expanded { "Hide Details" } else { "Details" },
-            ButtonStyle::Secondary,
-        )
-        .on_press(Message::ToggleDependencyDetails),
-    ]
-    .spacing(16)
-    .align_y(Alignment::Center)
-    .into()];
+        .spacing(16)
+        .align_y(Alignment::Center)
+        .into(),
+    ];
     if expanded {
         let rows = report.items.iter().map(|item| {
             let detected = item.detected_version.as_deref().map_or_else(
@@ -1867,8 +1870,9 @@ fn tor_status_presentation(
         TorStatus::Disabled => TorPresentation {
             title: "Tor not started".to_owned(),
             visual_detail: "Manual start".to_owned(),
-            detail: "Tor access is configured but not running. Start it when remote access is needed."
-                .to_owned(),
+            detail:
+                "Tor access is configured but not running. Start it when remote access is needed."
+                    .to_owned(),
             progress: None,
             action: control_available.then_some(("Start Tor", Message::StartTor)),
         },
@@ -2028,15 +2032,17 @@ fn connection_readiness_detail(readiness: &ConnectionReadiness) -> Element<'stat
         | ConnectionReadiness::ElectrsUnavailable { .. }
         | ConnectionReadiness::Ready => None,
     };
-    let mut content: Vec<Element<'_, Message>> = vec![text(message)
-        .size(12)
-        .font(Font {
-            weight: iced::font::Weight::Semibold,
-            ..Font::default()
-        })
-        .width(Length::Fill)
-        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-        .into()];
+    let mut content: Vec<Element<'_, Message>> = vec![
+        text(message)
+            .size(12)
+            .font(Font {
+                weight: iced::font::Weight::Semibold,
+                ..Font::default()
+            })
+            .width(Length::Fill)
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+            .into(),
+    ];
     if let Some(progress) = connection_progress(readiness) {
         content.push(
             progress_bar(0.0..=1.0, progress)
@@ -4197,9 +4203,14 @@ mod tests {
             .inventory_error
             .as_deref()
             .ok_or_else(|| anyhow::anyhow!("exact inventory error should be visible"))?;
-        assert!(error.contains("Installed version check failed: bitcoind probe timed out after 5s"));
-        assert!(error
-            .contains("Stable release lookup failed: upstream response omitted the release tag"));
+        assert!(
+            error.contains("Installed version check failed: bitcoind probe timed out after 5s")
+        );
+        assert!(
+            error.contains(
+                "Stable release lookup failed: upstream response omitted the release tag"
+            )
+        );
         Ok(())
     }
 

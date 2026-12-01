@@ -16,10 +16,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use serde::{
-    de::{Error as _, MapAccess, Visitor},
     Deserialize, Deserializer,
+    de::{Error as _, MapAccess, Visitor},
 };
 use serde_json::{Map, Value};
 
@@ -403,8 +403,10 @@ fn settings_list_source(name: &str, value: &Value) -> Result<SettingsListSource>
                 })
             })
             .collect::<Result<Vec<_>>>()?,
-        value => vec![settings_scalar(name, value)?
-            .with_context(|| format!("Bitcoin settings list {name:?} must not be null"))?],
+        value => vec![
+            settings_scalar(name, value)?
+                .with_context(|| format!("Bitcoin settings list {name:?} must not be null"))?,
+        ],
     };
     Ok(SettingsListSource {
         values,
