@@ -1,16 +1,16 @@
 # Vendored `tor-hsservice` patch
 
-This directory contains the crates.io `tor-hsservice` 0.48.0 package, checksum
-`74d924b81c856bbc41c014130f28531e313daf3e0d160a2f2bbfe80ec5acba37`,
+This directory contains the crates.io `tor-hsservice` 0.49.0 package, checksum
+`0cfbd1aa7939e12a7dc56b6eefc1e44444de1f0bdf1a5fbd2eb897e4286733c9`,
 published from Tor Project Arti commit
-`7c038125baef924a4bf287429c192c5af606f79c`.
+`1feb307b60d84e6e87d5477728d2465b785e2f42`.
 
-The 0.48.0 release still contains the inverted predicate, so the existing
+The 0.49.0 release still contains the inverted predicate, so the existing
 correction and regression test are retained on the updated upstream source.
 
 BitEngine carries one behavioral correction in `src/ipt_mgr.rs`. Upstream's
 `expire_old_expiry_times` documentation says to delete publication records once
-their expiry has passed, but the 0.48.0 predicate does the inverse: it retains
+their expiry has passed, but the 0.49.0 predicate does the inverse: it retains
 expired records and deletes records that are still valid. That makes a restarted
 onion service forget introduction points which are still listed in live
 descriptors. The local patch retains records only while `expiry > now` and adds

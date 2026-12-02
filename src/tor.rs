@@ -1330,7 +1330,7 @@ const fn fixed_proxy_action(
 
 fn requested_port(request: &StreamRequest) -> Option<u16> {
     match request.request() {
-        IncomingStreamRequest::Begin(begin) => Some(begin.port()),
+        IncomingStreamRequest::Begin(begin) => Some(begin.port().get()),
         _ => None,
     }
 }
