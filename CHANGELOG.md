@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 - 2026-12-03
+
+- Added a wallet connection card that explains what is still starting or syncing and shows an Electrum address only when the node is ready. The QR code and copy button use the same address. Access from another device on the local network is opt-in.
+- Added optional remote wallet access through an embedded Tor v3 onion service. It keeps the same onion address across restarts and accepts connections only when the managed electrs listener is ready. It does not expose Bitcoin Core RPC or electrs metrics.
+- Updated embedded Tor to Arti 0.49.0 and kept the fix that preserves still-valid onion-service introduction points across quick restarts.
+- Refreshed the dashboard, node status, and log scrolling. Added a saved System, Light, or Dark appearance setting.
+- Added advanced settings for native Bitcoin Core and electrs builds. BitEngine can reuse authenticated source and clean build caches without changing installation rollback. Dependency checks now report versions on Homebrew and Debian/Ubuntu and distinguish how Rust was installed.
+- Moved BitEngine to Rust edition 2024 and pinned Rust and Cargo to 1.100.1. The release checks cover formatting, linting, tests, documentation, and native builds on macOS Apple Silicon, Linux x86_64, and Linux ARM64.
+
 ## 1.0.0 - 2026-08-09
 
 - Bumped the crate and release version to `1.0.0`

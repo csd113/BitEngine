@@ -8,22 +8,28 @@
 //! interval so cleanup cannot be held open by an inherited writer. The UI
 //! drains the queues on a 100 ms timer (see `ui.rs`).
 
+// Sizes, counters, protocol values, and timeouts require explicit arithmetic.
+#![deny(clippy::arithmetic_side_effects)]
+
 use std::{
     collections::VecDeque,
     net::SocketAddr,
     path::Path,
     process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 
-use crate::platform;
+use crate::{connection::ElectrsListenAddr, platform};
+
+#[cfg(test)]
+use crate::connection::ElectrsBindPolicy;
 
 const TERMINATION_GRACE_PERIOD: Duration = Duration::from_secs(10);
 const TERMINATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
@@ -34,9 +40,9 @@ const MAX_BUFFERED_OUTPUT_BYTES: usize = 64 * 1024;
 // ── Thread-safe output queue ─────────────────────────────────────────────────
 
 /// Lines produced by a child process, drained by the UI every 100 ms.
-pub type OutputQueue = Arc<Mutex<VecDeque<String>>>;
+pub(super) type OutputQueue = Arc<Mutex<VecDeque<String>>>;
 
-pub fn new_queue() -> OutputQueue {
+pub(super) fn new_queue() -> OutputQueue {
     Arc::new(Mutex::new(VecDeque::new()))
 }
 
@@ -53,12 +59,13 @@ fn push_line(queue: &OutputQueue, line: String) {
 // ── ProcessHandle ────────────────────────────────────────────────────────────
 
 /// Owns a managed child process, its process group, and both output readers.
-pub struct ProcessHandle {
+pub(super) struct ProcessHandle {
     child: Option<Child>,
     process_group_id: Option<libc::pid_t>,
     stdout_reader: Option<JoinHandle<()>>,
     stderr_reader: Option<JoinHandle<()>>,
     reader_cancel: Arc<AtomicBool>,
+    exit_diagnostic: Option<String>,
 }
 
 impl ProcessHandle {
@@ -70,11 +77,12 @@ impl ProcessHandle {
             stdout_reader: None,
             stderr_reader: None,
             reader_cancel: Arc::new(AtomicBool::new(false)),
+            exit_diagnostic: None,
         }
     }
 
     /// Returns `true` if the process is still alive.
-    pub fn is_running(&mut self) -> bool {
+    pub(super) fn is_running(&mut self) -> bool {
         let Some(child) = self.child.as_mut() else {
             return false;
         };
@@ -85,24 +93,33 @@ impl ProcessHandle {
                 // Keep the exited leader waitable until cleanup has disarmed
                 // its process group. This prevents the numeric PID/PGID from
                 // being reused before the group signal is sent.
-                self.force_cleanup();
+                self.force_cleanup_after_observed_exit();
                 false
             }
-            Err(_) => {
+            Err(error) => {
                 // Losing the ability to supervise the child must fail closed.
+                self.exit_diagnostic = Some(bounded_diagnostic(&format!(
+                    "managed process supervision failed: {error}"
+                )));
                 self.force_cleanup();
                 false
             }
         }
     }
 
+    /// Take the bounded diagnostic retained after an unexpected child exit or
+    /// supervision failure. Expected shutdown paths may ignore this value.
+    pub(super) const fn take_exit_diagnostic(&mut self) -> Option<String> {
+        self.exit_diagnostic.take()
+    }
+
     /// Gracefully terminate unless `force` requests immediate kill and reap.
-    pub fn terminate_interruptibly(&mut self, force: &AtomicBool) {
+    pub(super) fn terminate_interruptibly(&mut self, force: &AtomicBool) {
         self.terminate_with_grace_until(TERMINATION_GRACE_PERIOD, || force.load(Ordering::Acquire));
     }
 
     /// Immediately kill the owned process group and reap the direct child.
-    pub fn force_terminate(&mut self) {
+    pub(super) fn force_terminate(&mut self) {
         self.force_cleanup();
     }
 
@@ -132,7 +149,10 @@ impl ProcessHandle {
             platform::terminate_child(child);
         }
 
-        let deadline = Instant::now() + grace_period;
+        let Some(deadline) = Instant::now().checked_add(grace_period) else {
+            self.force_cleanup();
+            return;
+        };
         while Instant::now() < deadline {
             if should_force() {
                 self.force_cleanup();
@@ -162,9 +182,15 @@ impl ProcessHandle {
         let Some(process_group_id) = self.process_group_id else {
             return Ok(());
         };
+        let target = process_group_id.checked_neg().ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "invalid managed process group",
+            )
+        })?;
         // SAFETY: the id comes from a child successfully spawned into its own
         // process group. Negating it targets that complete owned group.
-        let result = unsafe { libc::kill(-process_group_id, signal) };
+        let result = unsafe { libc::kill(target, signal) };
         if result == 0 {
             return Ok(());
         }
@@ -178,20 +204,38 @@ impl ProcessHandle {
     }
 
     fn force_cleanup(&mut self) {
+        self.force_cleanup_inner(false);
+    }
+
+    fn force_cleanup_after_observed_exit(&mut self) {
+        self.force_cleanup_inner(true);
+    }
+
+    fn force_cleanup_inner(&mut self, record_observed_exit: bool) {
         if self.is_cleaned_up() {
             return;
         }
 
         // Take/disarm the group before signaling so Drop or another cleanup
         // call can never signal the same (potentially reused) id again.
-        if let Some(process_group_id) = self.process_group_id.take() {
+        if let Some(target) = self
+            .process_group_id
+            .take()
+            .and_then(libc::pid_t::checked_neg)
+        {
             // SAFETY: the id was captured from the managed child at spawn and
             // is consumed here exactly once.
-            let _ = unsafe { libc::kill(-process_group_id, libc::SIGKILL) };
+            let _ = unsafe { libc::kill(target, libc::SIGKILL) };
         }
 
         if let Some(mut child) = self.child.take() {
-            if !matches!(child.try_wait(), Ok(Some(_))) {
+            if let Ok(Some(status)) = child.try_wait() {
+                if record_observed_exit {
+                    self.exit_diagnostic = Some(bounded_diagnostic(&format!(
+                        "managed process exited with {status}; see its service log"
+                    )));
+                }
+            } else {
                 let _ = child.kill();
                 // The direct child must always be waited after a kill so it
                 // cannot remain as a zombie owned by BitEngine.
@@ -203,8 +247,8 @@ impl ProcessHandle {
     }
 
     fn join_readers(&mut self) {
-        let deadline = Instant::now() + READER_DRAIN_GRACE_PERIOD;
-        while Instant::now() < deadline
+        let deadline = Instant::now().checked_add(READER_DRAIN_GRACE_PERIOD);
+        while deadline.is_some_and(|deadline| Instant::now() < deadline)
             && [self.stdout_reader.as_ref(), self.stderr_reader.as_ref()]
                 .into_iter()
                 .flatten()
@@ -224,6 +268,11 @@ impl ProcessHandle {
             let _ = reader.join();
         }
     }
+}
+
+fn bounded_diagnostic(message: &str) -> String {
+    const MAX_DIAGNOSTIC_CHARS: usize = 512;
+    message.chars().take(MAX_DIAGNOSTIC_CHARS).collect()
 }
 
 fn child_has_exited(child: &Child) -> std::io::Result<bool> {
@@ -257,9 +306,12 @@ fn child_has_exited(child: &Child) -> std::io::Result<bool> {
         }
     }
 
-    // SAFETY: a successful `waitid` initialized `status`; si_pid is zero when
-    // WNOHANG found no waitable state change.
-    Ok(unsafe { status.assume_init().si_pid() } != 0)
+    // SAFETY: zeroed siginfo_t storage is valid, and successful waitid has
+    // completed before this value is read.
+    let status = unsafe { status.assume_init() };
+    // SAFETY: waitid reports a SIGCHLD layout; si_pid is zero when WNOHANG
+    // found no waitable state change.
+    Ok(unsafe { status.si_pid() } != 0)
 }
 
 impl Drop for ProcessHandle {
@@ -275,7 +327,11 @@ impl Drop for ProcessHandle {
 /// Launch `bitcoind` and stream its output into `queue`.
 ///
 /// Returns a handle to the spawned process and starts background reader threads.
-pub fn launch_bitcoind(
+///
+/// # Errors
+/// Rejects unsafe executable/data paths and reports spawn or reader creation
+/// failures. A partially constructed handle cleans up its owned process group.
+pub(super) fn launch_bitcoind(
     binaries_path: &Path,
     data_dir: &Path,
     rpc_port: u16,
@@ -332,18 +388,55 @@ pub fn launch_bitcoind(
 
 /// Bitcoin Core connection snapshot passed to one managed Electrs launch.
 #[derive(Clone, Copy)]
-pub struct ElectrsBitcoinConnection<'a> {
-    pub rpc_addr: SocketAddr,
-    pub p2p_addr: SocketAddr,
-    pub cookie_file: &'a Path,
+pub(super) struct ElectrsBitcoinConnection<'a> {
+    pub(super) rpc_addr: SocketAddr,
+    pub(super) p2p_addr: SocketAddr,
+    pub(super) cookie_file: &'a Path,
 }
 
 /// Launch `electrs` and stream its output into `queue`.
-pub fn launch_electrs(
+#[cfg(test)]
+pub(super) fn launch_electrs(
     binaries_path: &Path,
     bitcoin_data_dir: &Path,
     electrs_db_dir: &Path,
     electrum_addr: &str,
+    connection: ElectrsBitcoinConnection<'_>,
+    queue: &OutputQueue,
+) -> Result<ProcessHandle> {
+    let requested: SocketAddr = electrum_addr
+        .parse()
+        .context("parse managed electrs listener")?;
+    if !requested.ip().is_loopback() {
+        bail!(
+            "legacy electrs launch accepts only a loopback listener; use the explicit listener API for local-network access"
+        );
+    }
+    let listener =
+        ElectrsListenAddr::for_policy(ElectrsBindPolicy::LoopbackOnly, None, requested.port())?;
+    launch_electrs_with_listener(
+        binaries_path,
+        bitcoin_data_dir,
+        electrs_db_dir,
+        listener,
+        connection,
+        queue,
+    )
+}
+
+/// Launch `electrs` with one explicit, validated client-listener snapshot.
+///
+/// LAN exposure cannot be requested with a wildcard or public address because
+/// [`ElectrsListenAddr`] is the only accepted boundary type.
+///
+/// # Errors
+/// Rejects unsafe executable or data paths and reports process/reader creation
+/// failures, cleaning up any partially constructed owned process.
+pub(super) fn launch_electrs_with_listener(
+    binaries_path: &Path,
+    bitcoin_data_dir: &Path,
+    electrs_db_dir: &Path,
+    listener: ElectrsListenAddr,
     connection: ElectrsBitcoinConnection<'_>,
     queue: &OutputQueue,
 ) -> Result<ProcessHandle> {
@@ -367,7 +460,7 @@ pub fn launch_electrs(
         "--db-dir".into(),
         electrs_db_dir.to_string_lossy().into_owned(),
         "--electrum-rpc-addr".into(),
-        electrum_addr.to_owned(),
+        listener.socket_addr().to_string(),
         "--monitoring-addr".into(),
         "127.0.0.1:4224".into(),
     ];
@@ -501,7 +594,11 @@ fn drain_output(
         match reader.read(&mut chunk) {
             Ok(0) => break,
             Ok(read) => {
-                buffered.extend_from_slice(&chunk[..read]);
+                let Some(received) = chunk.get(..read) else {
+                    push_line(queue, "Node output read exceeded its buffer.".to_owned());
+                    break;
+                };
+                buffered.extend_from_slice(received);
                 emit_complete_lines(&mut buffered, queue);
             }
             Err(error)
@@ -514,7 +611,7 @@ fn drain_output(
     }
 
     if !buffered.is_empty() {
-        push_line(queue, String::from_utf8_lossy(&buffered).into_owned());
+        push_line(queue, String::from_utf8_lossy_owned(buffered));
     }
 }
 
@@ -544,12 +641,28 @@ fn emit_output_prefix(
     if line.last() == Some(&b'\r') {
         line.pop();
     }
-    push_line(queue, String::from_utf8_lossy(&line).into_owned());
+    push_line(queue, String::from_utf8_lossy_owned(line));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owned_output_decoding_preserves_utf8_replacement_and_crlf() -> Result<()> {
+        let queue = new_queue();
+        let mut bytes = vec![b'a', b'\n', 0xff, b'\r', b'\n'];
+        emit_complete_lines(&mut bytes, &queue);
+        let lines = queue
+            .lock()
+            .map_err(|_| anyhow::anyhow!("fixture output lock poisoned"))?;
+        assert_eq!(
+            lines.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["a", "\u{fffd}"]
+        );
+        assert_eq!(bytes, [0_u8; 0]);
+        Ok(())
+    }
 
     #[cfg(unix)]
     fn write_executable(path: &Path, contents: &str) -> Result<()> {
@@ -596,7 +709,9 @@ mod tests {
 
     #[cfg(unix)]
     fn assert_process_exits(process_id: libc::pid_t) -> Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now()
+            .checked_add(Duration::from_secs(3))
+            .context("test deadline overflowed")?;
         while process_exists(process_id) && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(25));
         }
@@ -621,12 +736,14 @@ mod tests {
 
     #[cfg(unix)]
     fn wait_for_queue_line(queue: &OutputQueue, prefix: &str) -> Result<String> {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now()
+            .checked_add(Duration::from_secs(3))
+            .context("test deadline overflowed")?;
         while Instant::now() < deadline {
-            if let Ok(lines) = queue.lock() {
-                if let Some(line) = lines.iter().find(|line| line.starts_with(prefix)) {
-                    return Ok(line.clone());
-                }
+            if let Ok(lines) = queue.lock()
+                && let Some(line) = lines.iter().find(|line| line.starts_with(prefix))
+            {
+                return Ok(line.clone());
             }
             thread::sleep(Duration::from_millis(25));
         }
@@ -635,7 +752,9 @@ mod tests {
 
     #[cfg(unix)]
     fn wait_for_file(path: &Path) -> Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now()
+            .checked_add(Duration::from_secs(3))
+            .context("test deadline overflowed")?;
         while !path.exists() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(25));
         }
@@ -647,16 +766,18 @@ mod tests {
 
     #[cfg(unix)]
     fn argument_capture_script(marker: &Path) -> String {
+        // Publish after the complete argument list is written; existence is
+        // the readiness signal used by the launch tests.
         format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nprintf 'READY\\n'\ntrap 'exit 0' TERM\nwhile :; do sleep 1; done\n",
-            marker.display()
+            "#!/bin/sh\nset -e\nprintf '%s\\n' \"$@\" > '{marker}.tmp'\nmv '{marker}.tmp' '{marker}'\nprintf 'READY\\n'\ntrap 'exit 0' TERM\nwhile :; do sleep 1; done\n",
+            marker = marker.display()
         )
     }
 
     #[cfg(unix)]
     #[test]
     fn node_launch_rejects_symlinked_executables_without_running_them() -> Result<()> {
-        use std::os::unix::fs::{symlink, PermissionsExt as _};
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
 
         let temporary = tempfile::tempdir()?;
         let binaries = temporary.path().join("Binaries");
@@ -676,19 +797,21 @@ mod tests {
         let queue = new_queue();
 
         assert!(launch_bitcoind(&binaries, &bitcoin_data, 8332, &queue).is_err());
-        assert!(launch_electrs(
-            &binaries,
-            &bitcoin_data,
-            &electrs_data,
-            "127.0.0.1:50001",
-            ElectrsBitcoinConnection {
-                rpc_addr: "127.0.0.1:8332".parse()?,
-                p2p_addr: "127.0.0.1:8333".parse()?,
-                cookie_file: &bitcoin_data.join(".cookie"),
-            },
-            &queue
-        )
-        .is_err());
+        assert!(
+            launch_electrs(
+                &binaries,
+                &bitcoin_data,
+                &electrs_data,
+                "127.0.0.1:50001",
+                ElectrsBitcoinConnection {
+                    rpc_addr: "127.0.0.1:8332".parse()?,
+                    p2p_addr: "127.0.0.1:8333".parse()?,
+                    cookie_file: &bitcoin_data.join(".cookie"),
+                },
+                &queue
+            )
+            .is_err()
+        );
         assert!(!marker.exists());
         Ok(())
     }
@@ -733,7 +856,9 @@ mod tests {
     fn natural_exit_is_reaped_and_readers_are_joined() -> Result<()> {
         let (mut handle, queue) = spawn_shell("printf 'NATURAL_EXIT\\n'")?;
         let process_id = child_process_id(&handle)?;
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now()
+            .checked_add(Duration::from_secs(3))
+            .context("test deadline overflowed")?;
 
         while handle.is_running() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(25));
@@ -743,10 +868,33 @@ mod tests {
         assert!(handle.child.is_none());
         assert!(handle.stdout_reader.is_none());
         assert!(handle.stderr_reader.is_none());
-        assert!(queue
-            .lock()
-            .is_ok_and(|lines| lines.iter().any(|line| line == "NATURAL_EXIT")));
+        assert!(
+            queue
+                .lock()
+                .is_ok_and(|lines| lines.iter().any(|line| line == "NATURAL_EXIT"))
+        );
         assert_direct_child_reaped(process_id)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unexpected_exit_retains_a_bounded_actionable_diagnostic() -> Result<()> {
+        let (mut handle, _) = spawn_shell("exit 7")?;
+        let deadline = Instant::now()
+            .checked_add(Duration::from_secs(3))
+            .context("test deadline overflowed")?;
+        while handle.is_running() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(25));
+        }
+
+        let diagnostic = handle
+            .take_exit_diagnostic()
+            .context("unexpected exit diagnostic")?;
+        assert!(diagnostic.contains('7'), "{diagnostic}");
+        assert!(diagnostic.contains("service log"), "{diagnostic}");
+        assert!(diagnostic.chars().count() <= 512);
+        assert!(handle.take_exit_diagnostic().is_none());
+        Ok(())
     }
 
     #[cfg(unix)]
@@ -838,18 +986,24 @@ mod tests {
 
         assert!(arguments.lines().any(|argument| argument == "-chain=main"));
         for selector in ["testnet", "testnet4", "signet", "regtest"] {
-            assert!(arguments
-                .lines()
-                .any(|argument| argument == format!("-{selector}=0")));
+            assert!(
+                arguments
+                    .lines()
+                    .any(|argument| argument == format!("-{selector}=0"))
+            );
         }
         assert!(arguments.lines().any(|argument| argument == "-server=1"));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-rpcport=18441"));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-rpcport=18441")
+        );
         assert!(arguments.lines().any(|argument| argument == "-norpcbind"));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-norpcallowip"));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-norpcallowip")
+        );
         assert!(arguments.lines().any(|argument| {
             argument
                 == format!(
@@ -858,13 +1012,17 @@ mod tests {
                 )
         }));
         assert!(arguments.lines().any(|argument| argument == "-rpcuser="));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-rpcpassword="));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-rpcpassword=")
+        );
         assert!(arguments.lines().any(|argument| argument == "-daemon=0"));
-        assert!(arguments
-            .lines()
-            .any(|argument| argument == "-daemonwait=0"));
+        assert!(
+            arguments
+                .lines()
+                .any(|argument| argument == "-daemonwait=0")
+        );
         for p2p_option in ["-port", "-bind", "-whitebind", "-listen"] {
             assert!(!arguments.lines().any(|argument| {
                 argument == p2p_option || argument.starts_with(&format!("{p2p_option}="))
@@ -913,21 +1071,100 @@ mod tests {
         let arguments = std::fs::read_to_string(&marker)?;
         let arguments = arguments.lines().collect::<Vec<_>>();
 
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--daemon-rpc-addr", "[::1]:18443"] }));
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--daemon-p2p-addr", "[::1]:18444"] }));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--daemon-rpc-addr", "[::1]:18443"] })
+        );
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--daemon-p2p-addr", "[::1]:18444"] })
+        );
         assert!(arguments.contains(&"--skip-default-conf-files"));
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--monitoring-addr", "127.0.0.1:4224"] }));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--monitoring-addr", "127.0.0.1:4224"] })
+        );
         let cookie_file = cookie_path.to_string_lossy().into_owned();
-        assert!(arguments
-            .windows(2)
-            .any(|arguments| { arguments == ["--cookie-file", cookie_file.as_str()] }));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| { arguments == ["--cookie-file", cookie_file.as_str()] })
+        );
         drop(handle);
         Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn electrs_lan_launch_binds_only_the_validated_private_interface() -> Result<()> {
+        let temporary = tempfile::tempdir()?;
+        let binaries = temporary.path().join("Binaries");
+        let bitcoin_data = temporary.path().join("BitcoinChain");
+        let electrs_data = temporary.path().join("ElectrsDB");
+        let marker = temporary.path().join("electrs-lan-arguments");
+        std::fs::create_dir(&binaries)?;
+        std::fs::create_dir(&bitcoin_data)?;
+        std::fs::create_dir(&electrs_data)?;
+        write_executable(&binaries.join("electrs"), &argument_capture_script(&marker))?;
+        let queue = new_queue();
+        let cookie_path = std::fs::canonicalize(&bitcoin_data)?.join(".cookie");
+        let listener = ElectrsListenAddr::for_policy(
+            ElectrsBindPolicy::LocalNetwork,
+            Some("192.168.50.8".parse()?),
+            50_001,
+        )?;
+
+        let handle = launch_electrs_with_listener(
+            &binaries,
+            &bitcoin_data,
+            &electrs_data,
+            listener,
+            ElectrsBitcoinConnection {
+                rpc_addr: "127.0.0.1:8332".parse()?,
+                p2p_addr: "127.0.0.1:8333".parse()?,
+                cookie_file: &cookie_path,
+            },
+            &queue,
+        )?;
+        wait_for_file(&marker)?;
+        let arguments = std::fs::read_to_string(&marker)?;
+        let arguments = arguments.lines().collect::<Vec<_>>();
+
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| arguments == ["--electrum-rpc-addr", "192.168.50.8:50001"])
+        );
+        assert!(!arguments.contains(&"0.0.0.0:50001"));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|arguments| arguments == ["--monitoring-addr", "127.0.0.1:4224"])
+        );
+        drop(handle);
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_electrs_launch_cannot_broaden_the_listener() {
+        let queue = new_queue();
+        let result = launch_electrs(
+            Path::new("/not/consulted"),
+            Path::new("/not/consulted"),
+            Path::new("/not/consulted"),
+            "0.0.0.0:50001",
+            ElectrsBitcoinConnection {
+                rpc_addr: "127.0.0.1:8332".parse().expect("static RPC address"),
+                p2p_addr: "127.0.0.1:8333".parse().expect("static P2P address"),
+                cookie_file: Path::new("/not/consulted/.cookie"),
+            },
+            &queue,
+        );
+
+        let error = result.err().expect("wildcard listener must be rejected");
+        assert!(error.to_string().contains("only a loopback listener"));
     }
 }
