@@ -3,7 +3,7 @@ set -euo pipefail
 
 APP_NAME="BitEngine"
 BUNDLE_ID="com.csd113.BitEngine"
-VERSION="1.0.0"
+VERSION="1.1.0"
 TARGET="aarch64-apple-darwin"
 
 # Set this to your actual Cargo binary name if different

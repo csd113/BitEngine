@@ -8,7 +8,7 @@
 
 Built with Rust · Iced · Native desktop rendering
 
-Current release: `1.0.0`
+Current release: `1.1.0`
 
 [![Rust](https://img.shields.io/badge/rust-1.100.1-orange?logo=rust)](https://www.rust-lang.org/)
 [![CI](https://github.com/csd113/BitEngine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/csd113/BitEngine/actions/workflows/ci.yml)
@@ -34,10 +34,12 @@ BitEngine is a desktop application that lets you launch, monitor, and shut down 
 - Persistent System / Light / Dark appearance
 - Single-binary distribution — no runtime, no WebView, no Electron
 
-Recent release work in `1.0.0`:
-- Integrated native Bitcoin Core and electrs source builds with authenticated release selection
-- Added transactional binary installation, rollback, and recovery
-- Added protocol-level Bitcoin/Electrs readiness and managed endpoint validation
+New in `1.1.0`:
+- Connect a wallet from the dashboard with a readiness-gated address, QR code, and copy button
+- Opt in to remote wallet access with embedded Tor
+- Save a System, Light, or Dark theme and configure advanced native build settings
+
+See the [changelog](CHANGELOG.md) for the full release history.
 
 ---
 
@@ -407,13 +409,13 @@ The Iced update loop is the only writer to UI state. The background threads only
 |---|---|---|
 | `iced` | 0.14 | GUI framework (native rendering, Elm/MVU) |
 | `tokio` | 1 | Async runtime (driven by iced's tokio feature) |
-| `arti-client` / `tor-hsservice` | 0.47 | Embedded Tor client and fixed v3 onion service |
+| `arti-client` / `tor-hsservice` | 0.49.0 | Embedded Tor client and fixed v3 onion service |
 | `fs-mistrust` | 0.16 | Private Arti storage permission validation |
 | `reqwest` | 0.13 | HTTP client for Bitcoin RPC (rustls, no OpenSSL) |
 | `serde` / `serde_json` | 1 | Config and RPC serialisation |
 | `anyhow` | 1 | Ergonomic error propagation |
 | `thiserror` | 2 | Structured error type definitions |
-| `rfd` | 0.17 | Native file/folder picker dialog |
+| `rfd` | 0.18 | Native file/folder picker dialog |
 | `directories` | 6 | Platform config and user directory resolution |
 | `libc` | 0.2 | Unix `SIGTERM` for graceful process shutdown |
 | `iced_runtime` | 0.14 | `Action<T>` type for scroll task mapping |

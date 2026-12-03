@@ -18,7 +18,7 @@ env:
 
 jobs:
   quality:
-    name: Rust 1.100.1 quality gate (${{ matrix.label }})
+    name: Build ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -105,3 +105,19 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
       - name: Test
         run: cargo test --locked --workspace --all-features
+
+  # Branch protection requires this exact check name. It reports success only
+  # after the full pinned matrix and the existing future-stable checks pass.
+  required-quality:
+    name: Format, Clippy, Tests
+    if: ${{ always() }}
+    needs: [quality, future-stable]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all quality checks to pass
+        env:
+          PINNED_QUALITY_RESULT: ${{ needs.quality.result }}
+          FUTURE_STABLE_RESULT: ${{ needs.future-stable.result }}
+        run: |
+          test "$PINNED_QUALITY_RESULT" = success
+          test "$FUTURE_STABLE_RESULT" = success

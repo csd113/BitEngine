@@ -26,8 +26,8 @@ priority -1. Individual lints use the stronger default priority 0:
 
 The scripts reject compiler and Cargo overrides, and pinned CI validates every
 supported target with the compiler declared in `rust-toolchain.toml` and
-`Cargo.toml`. Edition 2021 and application version 1.0.0 are unchanged. The
-original 1.99 audit and upgrades remain recorded in
+`Cargo.toml`. BitEngine 1.1.0 uses Rust edition 2024 and pins Rust 1.100.1.
+The original 1.99 audit and upgrades remain recorded in
 [the upgrade history](rust-1.99-upgrade.md).
 
 The [Rust release notes](https://doc.rust-lang.org/releases.html) and installed

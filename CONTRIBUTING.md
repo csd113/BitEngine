@@ -5,7 +5,7 @@ in [Cargo.toml](Cargo.toml), [clippy.toml](clippy.toml), and
 [CI](.github/workflows/ci.yml). See [lint decisions](docs/lint-policy.md) for the
 reasoning and the complete exception audit.
 
-1. Compile, lint, test, and package with exact Rust **1.100.1**. Keep edition 2021.
+1. Compile, lint, test, and package with exact Rust **1.100.1**. Use Rust edition 2024.
    Update the toolchain, MSRV, scripts, CI, release workflow, and documentation
    together when deliberately advancing the compiler.
 2. Pass every configured rustc and Clippy lint. New warnings are errors; do not
